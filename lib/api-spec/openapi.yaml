@@ -3,13 +3,24 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: MediTrack API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: patients
+    description: Patient management
+  - name: reports
+    description: Lab report management
+  - name: test-results
+    description: Individual test result data
+  - name: share
+    description: Shareable doctor links
+  - name: upload
+    description: PDF upload and parsing
+
 paths:
   /healthz:
     get:
@@ -24,6 +35,246 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /patients/me:
+    get:
+      operationId: getMyPatient
+      tags: [patients]
+      summary: Get current patient profile
+      responses:
+        "200":
+          description: Patient profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Patient"
+        "404":
+          description: Patient not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: upsertPatient
+      tags: [patients]
+      summary: Create or update patient profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertPatientBody"
+      responses:
+        "200":
+          description: Patient upserted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Patient"
+
+  /reports:
+    get:
+      operationId: listReports
+      tags: [reports]
+      summary: List all reports for the current patient
+      parameters:
+        - name: patientId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Report"
+    post:
+      operationId: createReport
+      tags: [reports]
+      summary: Create a new report record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReportBody"
+      responses:
+        "201":
+          description: Report created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+
+  /reports/{id}:
+    get:
+      operationId: getReport
+      tags: [reports]
+      summary: Get a single report with test results
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Report detail with test results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDetail"
+        "404":
+          description: Report not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteReport
+      tags: [reports]
+      summary: Delete a report
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Report deleted
+
+  /test-results/timeline:
+    get:
+      operationId: getTimeline
+      tags: [test-results]
+      summary: Get longitudinal timeline of test results
+      parameters:
+        - name: patientId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, diabetes, thyroid, cbc, kidney, liver, vitamins]
+      responses:
+        "200":
+          description: Timeline data grouped by test name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TimelineSeries"
+
+  /test-results/summary:
+    get:
+      operationId: getTestSummary
+      tags: [test-results]
+      summary: Get summary stats for patient test results
+      parameters:
+        - name: patientId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Summary statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestSummary"
+
+  /upload/pdf:
+    post:
+      operationId: uploadPdf
+      tags: [upload]
+      summary: Upload a PDF lab report and parse it
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                patientId:
+                  type: string
+                reportDate:
+                  type: string
+                  format: date
+              required:
+                - file
+                - patientId
+      responses:
+        "200":
+          description: Upload successful with parsed results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadResult"
+        "400":
+          description: Upload or parse failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /share:
+    post:
+      operationId: createShareToken
+      tags: [share]
+      summary: Generate a shareable doctor link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateShareBody"
+      responses:
+        "201":
+          description: Share token created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareToken"
+
+  /share/{token}:
+    get:
+      operationId: getShareData
+      tags: [share]
+      summary: Get public shareable data for doctors (no auth required)
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Public patient timeline data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareData"
+        "404":
+          description: Token not found or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +285,307 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    Patient:
+      type: object
+      properties:
+        id:
+          type: integer
+        phone:
+          type: string
+        name:
+          type: string
+        dateOfBirth:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required:
+        - id
+        - phone
+        - name
+        - dateOfBirth
+        - createdAt
+
+    UpsertPatientBody:
+      type: object
+      properties:
+        phone:
+          type: string
+        name:
+          type: string
+        dateOfBirth:
+          type: ["string", "null"]
+      required:
+        - phone
+        - name
+
+    Report:
+      type: object
+      properties:
+        id:
+          type: integer
+        patientId:
+          type: string
+        labName:
+          type: string
+        reportDate:
+          type: string
+        rawPdfUrl:
+          type: ["string", "null"]
+        parsedStatus:
+          type: string
+          enum: [pending, success, failed]
+        testCount:
+          type: integer
+        abnormalCount:
+          type: integer
+        createdAt:
+          type: string
+      required:
+        - id
+        - patientId
+        - labName
+        - reportDate
+        - rawPdfUrl
+        - parsedStatus
+        - testCount
+        - abnormalCount
+        - createdAt
+
+    CreateReportBody:
+      type: object
+      properties:
+        patientId:
+          type: string
+        labName:
+          type: string
+        reportDate:
+          type: string
+        rawPdfUrl:
+          type: ["string", "null"]
+        parsedStatus:
+          type: string
+          enum: [pending, success, failed]
+      required:
+        - patientId
+        - labName
+        - reportDate
+        - parsedStatus
+
+    TestResult:
+      type: object
+      properties:
+        id:
+          type: integer
+        reportId:
+          type: integer
+        patientId:
+          type: string
+        testName:
+          type: string
+        testCategory:
+          type: string
+        value:
+          type: number
+        unit:
+          type: string
+        referenceMin:
+          type: ["number", "null"]
+        referenceMax:
+          type: ["number", "null"]
+        isAbnormal:
+          type: boolean
+        reportDate:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - reportId
+        - patientId
+        - testName
+        - testCategory
+        - value
+        - unit
+        - referenceMin
+        - referenceMax
+        - isAbnormal
+        - reportDate
+        - createdAt
+
+    ReportDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        patientId:
+          type: string
+        labName:
+          type: string
+        reportDate:
+          type: string
+        rawPdfUrl:
+          type: ["string", "null"]
+        parsedStatus:
+          type: string
+          enum: [pending, success, failed]
+        testCount:
+          type: integer
+        abnormalCount:
+          type: integer
+        createdAt:
+          type: string
+        testResults:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestResult"
+      required:
+        - id
+        - patientId
+        - labName
+        - reportDate
+        - rawPdfUrl
+        - parsedStatus
+        - testCount
+        - abnormalCount
+        - createdAt
+        - testResults
+
+    TimelineDataPoint:
+      type: object
+      properties:
+        date:
+          type: string
+        value:
+          type: number
+        isAbnormal:
+          type: boolean
+        reportId:
+          type: integer
+      required:
+        - date
+        - value
+        - isAbnormal
+        - reportId
+
+    TimelineSeries:
+      type: object
+      properties:
+        testName:
+          type: string
+        testCategory:
+          type: string
+        unit:
+          type: string
+        referenceMin:
+          type: ["number", "null"]
+        referenceMax:
+          type: ["number", "null"]
+        dataPoints:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelineDataPoint"
+      required:
+        - testName
+        - testCategory
+        - unit
+        - referenceMin
+        - referenceMax
+        - dataPoints
+
+    TestSummary:
+      type: object
+      properties:
+        totalReports:
+          type: integer
+        totalTests:
+          type: integer
+        abnormalTests:
+          type: integer
+        categoryCounts:
+          type: object
+          additionalProperties:
+            type: integer
+        latestReportDate:
+          type: ["string", "null"]
+      required:
+        - totalReports
+        - totalTests
+        - abnormalTests
+        - categoryCounts
+        - latestReportDate
+
+    UploadResult:
+      type: object
+      properties:
+        reportId:
+          type: integer
+        labName:
+          type: string
+        parsedCount:
+          type: integer
+        abnormalCount:
+          type: integer
+        testResults:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestResult"
+      required:
+        - reportId
+        - labName
+        - parsedCount
+        - abnormalCount
+        - testResults
+
+    CreateShareBody:
+      type: object
+      properties:
+        patientId:
+          type: string
+      required:
+        - patientId
+
+    ShareToken:
+      type: object
+      properties:
+        id:
+          type: integer
+        token:
+          type: string
+        expiresAt:
+          type: string
+        shareUrl:
+          type: string
+      required:
+        - id
+        - token
+        - expiresAt
+        - shareUrl
+
+    ShareData:
+      type: object
+      properties:
+        patientFirstName:
+          type: string
+        expiresAt:
+          type: string
+        timeline:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelineSeries"
+        recentReports:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportDetail"
+      required:
+        - patientFirstName
+        - expiresAt
+        - timeline
+        - recentReports

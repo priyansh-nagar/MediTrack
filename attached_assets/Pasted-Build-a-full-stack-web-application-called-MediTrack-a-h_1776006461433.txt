@@ -1,0 +1,222 @@
+Build a full-stack web application called "MediTrack" — a health report organizer for Indian patients that parses lab PDF reports and displays a clean longitudinal timeline of their test results.
+
+---
+
+## TECH STACK
+
+Frontend: Next.js 14 (App Router) + Tailwind CSS + Recharts for graphs
+Backend: Next.js API routes (no separate backend needed)
+Database: Supabase (PostgreSQL + Auth + Storage)
+PDF Parsing: Python microservice using pdfplumber + pytesseract for OCR
+File Storage: Supabase Storage bucket for raw PDFs
+Auth: Supabase OTP-based phone auth (no passwords)
+
+---
+
+## PROJECT STRUCTURE
+
+/app
+  /dashboard         → main timeline view after login
+  /upload            → upload page
+  /report/[id]       → individual report detail view
+  /share/[token]     → public shareable view for doctors (no login needed)
+  /api
+    /parse-report    → receives PDF, calls Python parser, stores result
+    /reports         → CRUD for reports
+    /share           → generates shareable token
+
+/parser (Python microservice)
+  main.py            → FastAPI app
+  parser.py          → pdfplumber + OCR logic
+  lab_templates/     → field extraction rules for each lab chain
+    dr_lal.py
+    srl.py
+    thyrocare.py
+    metropolis.py
+    generic.py       → fallback for unknown labs
+
+---
+
+## DATABASE SCHEMA (Supabase/PostgreSQL)
+
+Table: patients
+- id (uuid, primary key)
+- phone (text, unique)
+- name (text)
+- date_of_birth (date)
+- created_at (timestamp)
+
+Table: reports
+- id (uuid, primary key)
+- patient_id (uuid, foreign key → patients.id)
+- lab_name (text)
+- report_date (date)
+- raw_pdf_url (text) → Supabase Storage URL
+- parsed_status (enum: pending, success, failed)
+- created_at (timestamp)
+
+Table: test_results
+- id (uuid, primary key)
+- report_id (uuid, foreign key → reports.id)
+- patient_id (uuid, foreign key → patients.id)
+- test_name (text) → e.g. "HbA1c", "TSH", "Hemoglobin"
+- test_category (text) → e.g. "diabetes", "thyroid", "cbc"
+- value (numeric)
+- unit (text) → e.g. "mg/dL", "mIU/L", "%"
+- reference_min (numeric)
+- reference_max (numeric)
+- is_abnormal (boolean) → true if value outside reference range
+- report_date (date) → denormalized for faster timeline queries
+- created_at (timestamp)
+
+Table: share_tokens
+- id (uuid, primary key)
+- patient_id (uuid, foreign key)
+- token (text, unique) → random 12-char string
+- expires_at (timestamp) → 72 hours from creation
+- created_at (timestamp)
+
+---
+
+## PYTHON PARSER SERVICE (FastAPI)
+
+Build a FastAPI app that:
+
+1. Accepts a POST request with a PDF file
+2. Tries pdfplumber first to extract text from digital PDFs
+3. Falls back to pytesseract OCR if pdfplumber returns empty or garbled text
+4. Detects which lab the report is from by looking for lab name keywords in extracted text
+5. Applies the correct lab template to extract structured fields
+6. Returns a JSON array of test results like:
+
+[
+  {
+    "test_name": "HbA1c",
+    "test_category": "diabetes",
+    "value": 7.2,
+    "unit": "%",
+    "reference_min": 4.0,
+    "reference_max": 5.6,
+    "is_abnormal": true,
+    "report_date": "2024-11-15"
+  },
+  ...
+]
+
+Lab detection logic:
+- If text contains "Dr Lal" or "LALPATHLAB" → use dr_lal template
+- If text contains "SRL" or "Metropolis" → use respective template
+- If text contains "Thyrocare" → use thyrocare template
+- Otherwise → use generic template with common Indian lab field patterns
+
+Generic parser should look for these common test name patterns in Indian reports:
+Hemoglobin, WBC, RBC, Platelets, HbA1c, Fasting Glucose, TSH, T3, T4,
+Creatinine, Urea, SGOT, SGPT, Bilirubin, Cholesterol, Triglycerides,
+Vitamin D, Vitamin B12, Ferritin, Calcium, Sodium, Potassium
+
+For each test, extract: name, value (numeric only), unit, reference range (split into min and max)
+
+---
+
+## FRONTEND PAGES
+
+### 1. Login page (/)
+- Phone number input (Indian +91 format)
+- OTP verification via Supabase Auth
+- Simple, clean design — no clutter
+
+### 2. Upload page (/upload)
+- Drag and drop PDF upload area
+- Show upload progress
+- After upload: show "Analyzing your report..." with a spinner
+- On success: redirect to dashboard
+- On failure: show clear error message with retry option
+
+### 3. Dashboard (/dashboard)
+- Top section: condition filter tabs — All, Diabetes, Thyroid, Blood Count, Kidney, Liver, Vitamins
+- Main section: line chart using Recharts showing selected test values over time
+  - X axis: date
+  - Y axis: test value
+  - Show a shaded band between reference_min and reference_max
+  - Points outside the band should be red, points inside should be green
+- Below chart: card list of all reports sorted by date (newest first)
+  - Each card shows: lab name, report date, number of tests extracted, abnormal count badge
+  - Click a card → goes to /report/[id]
+- Top right: "Share with Doctor" button → generates a shareable link
+
+### 4. Report detail page (/report/[id])
+- Shows all extracted test results from that specific report
+- Each result shown as a row: test name | value + unit | reference range | status badge (Normal/High/Low)
+- Abnormal results highlighted in red/amber
+- Button to download original PDF
+
+### 5. Shareable doctor view (/share/[token])
+- No login required
+- Shows patient first name only (no phone number)
+- Shows the full timeline chart
+- Shows last 3 reports with test results
+- Clean, printable layout
+- Shows expiry time ("This link expires in 48 hours")
+- No edit or upload functionality
+
+---
+
+## KEY FEATURES TO BUILD
+
+1. PDF upload → parse → store pipeline (end to end must work)
+2. Timeline chart with reference range bands
+3. Abnormal result detection and highlighting
+4. Condition-based filtering (diabetes, thyroid, etc.)
+5. Shareable doctor link with expiry
+6. Mobile responsive design (many Indian users are on phones)
+
+---
+
+## UI DESIGN GUIDELINES
+
+- Clean, minimal design — white background, subtle borders
+- Primary color: blue (#3B82F6)
+- Danger/abnormal color: red (#EF4444)
+- Success/normal color: green (#22C55E)
+- Font: Inter or system font
+- Cards with subtle shadows, rounded corners (8px)
+- Mobile-first responsive layout
+- All text in English — no Hindi needed for MVP
+
+---
+
+## ENVIRONMENT VARIABLES NEEDED
+
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+PARSER_SERVICE_URL=  → URL of the Python FastAPI parser
+NEXT_PUBLIC_APP_URL= → for generating shareable links
+
+---
+
+## WHAT NOT TO BUILD YET
+
+- No WhatsApp integration (add later)
+- No payments or subscription logic
+- No email notifications
+- No admin dashboard
+- No ML model training
+- No React Native app
+
+---
+
+## PRIORITY ORDER
+
+Build in this exact order:
+1. Supabase setup + schema creation
+2. Python parser service (FastAPI) with generic template
+3. PDF upload API route + storage
+4. Parse-and-store pipeline connecting upload to parser to DB
+5. Dashboard page with chart
+6. Report detail page
+7. Shareable doctor link
+8. Login with OTP
+9. Polish UI and mobile responsiveness
+
+Start with step 1 and confirm each step works before moving to the next.

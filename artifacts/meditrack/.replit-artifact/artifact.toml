@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "MediTrack"
+version = "1.0.0"
+id = "artifacts/meditrack"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 18784
+
+[services.development]
+run = "pnpm --filter @workspace/meditrack run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/meditrack", "run", "build" ]
+publicDir = "artifacts/meditrack/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18784"
+BASE_PATH = "/"
