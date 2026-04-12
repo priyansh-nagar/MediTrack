@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Share, Plus, FileText, ChevronRight, AlertCircle, CheckCircle2, Clock } from "lucide-react";
+import { Share, Plus, FileText, ChevronRight, AlertCircle, CheckCircle2, Clock, Activity, ShieldCheck } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, ReferenceArea, Dot } from "recharts";
 import { format, parseISO } from "date-fns";
 import { GetTimelineCategory } from "@workspace/api-client-react";
@@ -21,27 +21,28 @@ export default function Dashboard() {
   const [category, setCategory] = useState<GetTimelineCategory>("all");
   const [isShareOpen, setIsShareOpen] = useState(false);
   const { toast } = useToast();
-  
-  if (!isAuthenticated || !patientId) {
-    return <Redirect to="/" />;
-  }
 
+  // All hooks must be called unconditionally before any early returns
   const { data: timeline, isLoading: isTimelineLoading } = useGetTimeline(
-    { patientId, category: category === "all" ? undefined : category },
+    { patientId: patientId ?? "", category: category === "all" ? undefined : category },
     { query: { enabled: !!patientId } }
   );
 
   const { data: reports, isLoading: isReportsLoading } = useListReports(
-    { patientId },
+    { patientId: patientId ?? "" },
     { query: { enabled: !!patientId } }
   );
 
   const { data: summary, isLoading: isSummaryLoading } = useGetTestSummary(
-    { patientId },
+    { patientId: patientId ?? "" },
     { query: { enabled: !!patientId } }
   );
 
   const createShareToken = useCreateShareToken();
+
+  if (!isAuthenticated || !patientId) {
+    return <Redirect to="/" />;
+  }
 
   const handleShare = () => {
     createShareToken.mutate(

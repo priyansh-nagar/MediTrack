@@ -13,14 +13,15 @@ export default function ReportDetail() {
   const { isAuthenticated } = useAuth();
   const params = useParams();
   const id = parseInt(params.id || "0", 10);
-  
+
+  // All hooks must be called unconditionally before any early returns
+  const { data: report, isLoading, error } = useGetReport(id, {
+    query: { enabled: !!id && isAuthenticated }
+  });
+
   if (!isAuthenticated) {
     return <Redirect to="/" />;
   }
-
-  const { data: report, isLoading, error } = useGetReport(id, {
-    query: { enabled: !!id }
-  });
 
   return (
     <div className="min-h-screen bg-gray-50 pb-12">
