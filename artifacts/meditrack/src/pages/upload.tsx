@@ -61,14 +61,10 @@ export default function Upload() {
   };
 
   const handleUpload = () => {
-    if (!file) return;
-
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("patientId", patientId);
+    if (!file || !patientId) return;
 
     uploadPdf.mutate(
-      { data: formData as any },
+      { data: { file, patientId } },
       {
         onSuccess: (data) => {
           toast({
