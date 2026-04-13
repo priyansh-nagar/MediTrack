@@ -1,14 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useLocation } from "wouter";
 
 export function useAuth() {
-  const [patientId, setPatientId] = useState<string | null>(null);
+  const [patientId, setPatientId] = useState<string | null>(
+    () => localStorage.getItem("meditrack_patient_id")
+  );
   const [, setLocation] = useLocation();
-
-  useEffect(() => {
-    const id = localStorage.getItem("meditrack_patient_id");
-    setPatientId(id);
-  }, []);
 
   const login = (id: string) => {
     localStorage.setItem("meditrack_patient_id", id);
