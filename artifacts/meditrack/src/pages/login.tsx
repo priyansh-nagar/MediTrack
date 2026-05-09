@@ -4,31 +4,48 @@ import { useAuth } from "@/hooks/use-auth";
 import { Redirect } from "wouter";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Activity, ShieldCheck } from "lucide-react";
+import { Activity, ShieldCheck, Loader2 } from "lucide-react";
+import { useUpsertPatient } from "@workspace/api-client-react";
 
 export default function Login() {
   const { login, isAuthenticated } = useAuth();
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
-  
+  const [error, setError] = useState("");
+
+  const upsertPatient = useUpsertPatient();
+
   if (isAuthenticated) {
     return <Redirect to="/dashboard" />;
   }
 
   const handlePhoneSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (phone.length >= 10) {
+    setError("");
+    if (phone.replace(/\D/g, "").length >= 10) {
       setStep("otp");
+    } else {
+      setError("Please enter a valid 10-digit mobile number.");
     }
   };
 
   const handleOtpSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (otp.length >= 4) {
-      // Demo MVP flow
-      login("1");
-    }
+    setError("");
+    if (otp.length < 4) return;
+
+    upsertPatient.mutate(
+      { data: { phone: phone.replace(/\D/g, "") } },
+      {
+        onSuccess: (patient) => {
+          login(String(patient.id));
+        },
+        onError: () => {
+          setError("Could not connect to server. Please try again.");
+        },
+      }
+    );
   };
 
   return (
@@ -71,12 +88,13 @@ export default function Login() {
                     placeholder="99999 99999"
                   />
                 </div>
+                {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
               </div>
 
               <Button type="submit" className="w-full" size="lg">
                 Continue
               </Button>
-              
+
               <div className="flex items-center justify-center gap-2 text-xs text-gray-500 mt-4">
                 <ShieldCheck className="h-4 w-4" />
                 <span>Your data is encrypted and secure</span>
@@ -102,16 +120,21 @@ export default function Login() {
                     autoFocus
                   />
                 </div>
+                {error && <p className="mt-2 text-sm text-red-600 text-center">{error}</p>}
               </div>
 
-              <Button type="submit" className="w-full" size="lg">
-                Verify & Login
+              <Button type="submit" className="w-full" size="lg" disabled={upsertPatient.isPending}>
+                {upsertPatient.isPending ? (
+                  <><Loader2 className="h-4 w-4 animate-spin mr-2" />Verifying...</>
+                ) : (
+                  "Verify & Login"
+                )}
               </Button>
-              
+
               <div className="text-center mt-4">
                 <button
                   type="button"
-                  onClick={() => setStep("phone")}
+                  onClick={() => { setStep("phone"); setError(""); }}
                   className="text-sm font-medium text-primary hover:text-primary/80"
                 >
                   Change phone number
