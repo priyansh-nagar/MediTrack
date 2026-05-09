@@ -25,6 +25,7 @@ export const reportsTable = pgTable("reports", {
   labName: text("lab_name").notNull(),
   reportDate: date("report_date").notNull(),
   rawPdfUrl: text("raw_pdf_url"),
+  fileHash: text("file_hash"),
   parsedStatus: parsedStatusEnum("parsed_status").notNull().default("pending"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

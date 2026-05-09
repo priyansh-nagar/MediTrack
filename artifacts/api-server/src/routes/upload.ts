@@ -1,11 +1,12 @@
 import { Router } from "express";
 import type { IRouter } from "express";
 import multer from "multer";
+import { createHash } from "crypto";
 // Use the internal lib path to avoid pdf-parse v1's debug-mode file read at import time
 // (it checks !module.parent which is falsy in ESM, triggering an unwanted readFileSync)
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
 import { db, reportsTable, testResultsTable, patientsTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -575,6 +576,26 @@ router.post(
 
     const reportDate = req.body.reportDate || new Date().toISOString().split("T")[0];
 
+    // Compute SHA-256 fingerprint of the uploaded file
+    const fileHash = createHash("sha256").update(req.file.buffer).digest("hex");
+
+    // Reject duplicate uploads for this patient
+    const [existing] = await db
+      .select({ id: reportsTable.id, reportDate: reportsTable.reportDate, labName: reportsTable.labName })
+      .from(reportsTable)
+      .where(and(eq(reportsTable.patientId, patientIdInt), eq(reportsTable.fileHash, fileHash)));
+
+    if (existing) {
+      res.status(409).json({
+        error: "duplicate",
+        message: "This report has already been uploaded.",
+        existingReportId: existing.id,
+        existingReportDate: existing.reportDate,
+        existingLabName: existing.labName,
+      });
+      return;
+    }
+
     try {
       const { labName, results } = await parsePdfBuffer(req.file.buffer, reportDate);
 
@@ -584,6 +605,7 @@ router.post(
           patientId: patientIdInt,
           labName: labName || "Unknown Lab",
           reportDate,
+          fileHash,
           parsedStatus: results.length > 0 ? "success" : "failed",
         })
         .returning();

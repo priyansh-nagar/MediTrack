@@ -5,9 +5,15 @@ import { Header } from "@/components/layout/header";
 import { useUploadPdf } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { UploadCloud, FileText, X, AlertCircle, Loader2 } from "lucide-react";
+import { UploadCloud, FileText, X, AlertCircle, Loader2, CopyCheck } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
+
+interface DuplicateInfo {
+  existingReportId: number;
+  existingReportDate: string;
+  existingLabName: string;
+}
 
 export default function Upload() {
   const { patientId, isAuthenticated } = useAuth();
@@ -16,6 +22,7 @@ export default function Upload() {
   
   const [dragActive, setDragActive] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [duplicate, setDuplicate] = useState<DuplicateInfo | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const uploadPdf = useUploadPdf();
@@ -62,6 +69,7 @@ export default function Upload() {
 
   const handleUpload = () => {
     if (!file || !patientId) return;
+    setDuplicate(null);
 
     uploadPdf.mutate(
       { data: { file, patientId } },
@@ -73,8 +81,15 @@ export default function Upload() {
           });
           setLocation(`/report/${data.reportId}`);
         },
-        onError: (err) => {
-          console.error(err);
+        onError: (err: unknown) => {
+          const body = (err as { response?: { data?: { error?: string; existingReportId?: number; existingReportDate?: string; existingLabName?: string } } })?.response?.data;
+          if (body?.error === "duplicate") {
+            setDuplicate({
+              existingReportId: body.existingReportId!,
+              existingReportDate: body.existingReportDate!,
+              existingLabName: body.existingLabName!,
+            });
+          }
         }
       }
     );
@@ -89,7 +104,25 @@ export default function Upload() {
           <p className="text-gray-500 mt-2">Upload your PDF lab report to automatically extract and track your test results.</p>
         </div>
 
-        {uploadPdf.error && (
+        {duplicate && (
+          <Alert className="mb-6 border-amber-300 bg-amber-50 text-amber-900">
+            <CopyCheck className="h-4 w-4 text-amber-600" />
+            <AlertTitle className="text-amber-800">Already uploaded</AlertTitle>
+            <AlertDescription className="text-amber-700">
+              This exact report ({duplicate.existingLabName},{" "}
+              {new Date(duplicate.existingReportDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })})
+              {" "}was already uploaded.{" "}
+              <button
+                className="underline font-medium hover:no-underline"
+                onClick={() => setLocation(`/report/${duplicate.existingReportId}`)}
+              >
+                View it here
+              </button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {uploadPdf.isError && !duplicate && (
           <Alert variant="destructive" className="mb-6">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>Upload failed</AlertTitle>
